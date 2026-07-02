@@ -1,4 +1,5 @@
 const STORAGE_KEY = "moneyHomeRecordsV1";
+const CATEGORY_KEY = "moneyHomeCategoriesV1";
 
 const recordTypes = ["expense", "income", "savings", "investment", "fixed"];
 
@@ -10,13 +11,15 @@ const typeLabels = {
   fixed: "固定 Fixed"
 };
 
-const categories = {
+const defaultCategories = {
   expense: ["餐饮 Food", "交通 Transport", "车油 Petrol", "日常 Daily", "娱乐 Fun", "医疗 Medical"],
   income: ["工资 Salary", "副业 Side Income", "红包 Gift", "退款 Refund"],
   savings: ["银行 Bank", "TNG Go+", "Emergency Fund", "Cash"],
   investment: ["股票 Stock", "基金 Fund", "FD 定存", "Crypto"],
   fixed: ["房租 Rent", "电话 Phone", "保险 Insurance", "贷款 Loan", "订阅 Sub"]
 };
+
+let categories = loadCategories();
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -37,6 +40,10 @@ let records = loadRecords();
 
 function money(value) {
   return `RM${Number(value || 0).toFixed(2)}`;
+}
+
+function cloneCategories(source) {
+  return Object.fromEntries(recordTypes.map((type) => [type, [...source[type]]]));
 }
 
 function escapeHtml(value) {
@@ -62,6 +69,27 @@ function loadRecords() {
 
 function saveRecords() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+}
+
+function loadCategories() {
+  const saved = localStorage.getItem(CATEGORY_KEY);
+  if (!saved) return cloneCategories(defaultCategories);
+
+  try {
+    const parsed = JSON.parse(saved);
+    return recordTypes.reduce((map, type) => {
+      const savedList = Array.isArray(parsed[type]) ? parsed[type] : [];
+      const cleanList = [...new Set(savedList.map((item) => String(item).trim()).filter(Boolean))];
+      map[type] = cleanList.length ? cleanList : [...defaultCategories[type]];
+      return map;
+    }, {});
+  } catch {
+    return cloneCategories(defaultCategories);
+  }
+}
+
+function saveCategories() {
+  localStorage.setItem(CATEGORY_KEY, JSON.stringify(categories));
 }
 
 function totals() {
@@ -284,9 +312,29 @@ function renderSettings() {
     </section>
     <section class="card">
       <h2>分类 Categories</h2>
+      <form id="categoryForm" class="category-form">
+        <label>类型 Type
+          <select name="type">
+            ${recordTypes.map((type) => `<option value="${type}">${typeLabels[type]}</option>`).join("")}
+          </select>
+        </label>
+        <label>新分类 New Category
+          <input name="category" placeholder="Shopping 购物" required>
+        </label>
+        <button class="primary-btn" type="submit">Add Category 添加</button>
+      </form>
       ${Object.entries(categories).map(([type, list]) => `
-        <h3>${typeLabels[type]}</h3>
-        <p>${list.map(escapeHtml).join(" · ")}</p>
+        <div class="category-group">
+          <h3>${typeLabels[type]}</h3>
+          <div class="category-chips">
+            ${list.map((category) => `
+              <button class="category-chip" type="button" data-category-type="${type}" data-category-name="${escapeHtml(category)}">
+                <span>${escapeHtml(category)}</span>
+                <b aria-hidden="true">×</b>
+              </button>
+            `).join("")}
+          </div>
+        </div>
       `).join("")}
     </section>
   `;
@@ -298,6 +346,8 @@ function renderSettings() {
     event.target.value = "";
   });
   document.getElementById("resetBtn").addEventListener("click", resetData);
+  document.getElementById("categoryForm").addEventListener("submit", addCategory);
+  wireCategoryButtons();
 }
 
 function renderAll() {
@@ -346,9 +396,54 @@ function deleteRecord(id) {
   renderAll();
 }
 
+function addCategory(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const type = formData.get("type");
+  const category = String(formData.get("category") || "").trim();
+
+  if (!recordTypes.includes(type) || !category) {
+    setSettingsMessage("Choose a type and enter a category name.");
+    return;
+  }
+
+  const exists = categories[type].some((item) => item.toLowerCase() === category.toLowerCase());
+  if (exists) {
+    setSettingsMessage("This category already exists.");
+    return;
+  }
+
+  categories[type].push(category);
+  saveCategories();
+  renderAll();
+  setSettingsMessage(`Added category: ${category}`);
+}
+
+function removeCategory(type, category) {
+  if (!recordTypes.includes(type)) return;
+  categories[type] = categories[type].filter((item) => item !== category);
+
+  if (categories[type].length === 0) {
+    categories[type] = [...defaultCategories[type]];
+  }
+
+  saveCategories();
+  renderAll();
+  setSettingsMessage(`Removed category: ${category}`);
+}
+
 function wireDeleteButtons() {
   document.querySelectorAll("[data-delete]").forEach((button) => {
     button.addEventListener("click", () => deleteRecord(button.dataset.delete));
+  });
+}
+
+function wireCategoryButtons() {
+  document.querySelectorAll("[data-category-type][data-category-name]").forEach((button) => {
+    button.addEventListener("click", () => {
+      removeCategory(button.dataset.categoryType, button.dataset.categoryName);
+    });
   });
 }
 
@@ -435,7 +530,14 @@ function importCsv(file) {
         };
       });
 
+      imported.forEach((item) => {
+        if (!categories[item.type].includes(item.category)) {
+          categories[item.type].push(item.category);
+        }
+      });
+
       records = [...imported, ...records];
+      saveCategories();
       saveRecords();
       renderAll();
       setSettingsMessage(`${imported.length} records imported.`);
