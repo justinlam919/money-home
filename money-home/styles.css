@@ -231,6 +231,49 @@ select {
   flex-wrap: wrap;
 }
 
+.category-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 16px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .045);
+}
+
+.category-group {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.category-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .06);
+  color: var(--text);
+  padding: 8px 10px;
+}
+
+.category-chip span {
+  overflow-wrap: anywhere;
+}
+
+.category-chip b {
+  color: var(--accent-2);
+  font-size: 16px;
+  line-height: 1;
+}
+
 .list {
   display: grid;
   gap: 8px;
